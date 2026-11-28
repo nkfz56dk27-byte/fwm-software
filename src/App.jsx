@@ -68,6 +68,8 @@ import RitaglioImmagine from './RitaglioImmagine'
 import VidaMenu from './VidaMenu'
 import CalendarioAccrediti from './CalendarioAccrediti'
 import DisponibilitaWeekend from './DisponibilitaWeekend.jsx'
+import DisponibilitaGenerale from './DisponibilitaGenerale.jsx'
+import DisponibilitaMenu from './DisponibilitaMenu.jsx'
 import GestioneCategorie from './GestioneCategorie.jsx'
 import GestioneTemplateArticoli from './GestioneTemplateArticoli.jsx'
 import ProssimoEvento from './ProssimoEvento.jsx'
@@ -183,6 +185,8 @@ function App() {
   const [showRitaglioImmagine, setShowRitaglioImmagine] = useState(false)
   const [showCalendario, setShowCalendario] = useState(false)
   const [showDisponibilita, setShowDisponibilita] = useState(null) // null o { categoria }
+  const [showDisponibilitaGenerale, setShowDisponibilitaGenerale] = useState(false)
+  const [showDisponibilitaMenu, setShowDisponibilitaMenu] = useState(false) // sottomenu Weekend / Generale
   const [notificheNonLetteCalendario, setNotificheNonLetteCalendario] = useState(0)
   const [notificheNonLetteDisponibilita, setNotificheNonLetteDisponibilita] = useState(0)
   const [mostraAvvisoArticoliCritici, setMostraAvvisoArticoliCritici] = useState(false)
@@ -683,6 +687,8 @@ function App() {
     setShowEventiMobile(false)
     setShowCalendario(false)
     setShowDisponibilita(null)
+    setShowDisponibilitaGenerale(false)
+    setShowDisponibilitaMenu(false)
     setShowNuovaSchermata(false)
     setShowProfileSheet(false)
   }
@@ -764,6 +770,22 @@ function App() {
     return <DisponibilitaWeekend categoria={showDisponibilita.categoria} utenteCorrente={user} onClose={() => setShowDisponibilita(null)} onNotificheChange={() => user && user.username && caricaNotificheDisponibilita(user.username)} />
   }
 
+  if (showDisponibilitaGenerale) {
+    return <DisponibilitaGenerale utenteCorrente={user} onClose={() => setShowDisponibilitaGenerale(false)} />
+  }
+
+  if (showDisponibilitaMenu) {
+    return (
+      <DisponibilitaMenu
+        isMobile={isMobile}
+        notificheNonLette={notificheNonLetteDisponibilita}
+        onBack={() => setShowDisponibilitaMenu(false)}
+        onOpenWeekend={() => setShowDisponibilita({ categoria: null })}
+        onOpenGenerale={() => setShowDisponibilitaGenerale(true)}
+      />
+    )
+  }
+
   if (showNuovaSchermata) {
     return <GuidaFunzioni user={user} onClose={() => setShowNuovaSchermata(false)} />
   }
@@ -808,6 +830,7 @@ function App() {
         onOpenRitaglio={() => setShowRitaglioImmagine(true)}
         onOpenCalendario={() => setShowCalendario(true)}
         onOpenDisponibilita={(categoria) => setShowDisponibilita({ categoria })}
+        onOpenDisponibilitaMenu={() => setShowDisponibilitaMenu(true)}
         onOpenVidaMenu={() => setShowVidaMenu(true)}
         onOpenEventiMobile={() => setShowEventiMobile(true)}
         notificheNonLetteCalendario={notificheNonLetteCalendario}
@@ -4718,7 +4741,7 @@ function NuovaClassificaModal({ onClose, onSave }) {
 }
 
 /// ===== HOME VIEW =====
-function HomeView({ user, isMobile, onLogout, onOpenGestione, onOpenClassificheMainMenu, onOpenRitaglio, onOpenCalendario, onOpenDisponibilita, onOpenVidaMenu, onOpenEventiMobile, notificheNonLetteCalendario, notificheNonLetteDisponibilita, mostraAvvisoArticoliCritici, onOpenPannelloFonti, onOpenNuovaSchermata }) {
+function HomeView({ user, isMobile, onLogout, onOpenGestione, onOpenClassificheMainMenu, onOpenRitaglio, onOpenCalendario, onOpenDisponibilita, onOpenDisponibilitaMenu, onOpenVidaMenu, onOpenEventiMobile, notificheNonLetteCalendario, notificheNonLetteDisponibilita, mostraAvvisoArticoliCritici, onOpenPannelloFonti, onOpenNuovaSchermata }) {
   const [prossimoEvento, setProssimoEvento] = useState(null)
   
   useEffect(() => {
@@ -4934,7 +4957,7 @@ function HomeView({ user, isMobile, onLogout, onOpenGestione, onOpenClassificheM
 
         {/* RIGA 2 - Disponibilità + Calendario */}
         <div className="home-cards-row">
-          <div className="home-card card-purple" onClick={() => onOpenDisponibilita(null)} style={{ cursor: 'pointer', position: 'relative' }}>
+          <div className="home-card card-purple" onClick={onOpenDisponibilitaMenu} style={{ cursor: 'pointer', position: 'relative' }}>
             {notificheNonLetteDisponibilita > 0 && (
               <div style={{
                 position: 'absolute',
@@ -4977,8 +5000,8 @@ function HomeView({ user, isMobile, onLogout, onOpenGestione, onOpenClassificheM
                 style={{ width: "70px", height: "60px", filter: "brightness(0) invert(1)" }}
               />
             </div>
-            <h3 className="card-title">DISPONIBILITÀ WEEKEND</h3>
-            <p className="card-subtitle">Segna la tua disponibilità per il weekend</p>
+            <h3 className="card-title">DISPONIBILITÀ</h3>
+            <p className="card-subtitle">Segna la tua<br />disponibilità</p>
           </div>
 
           <div className="home-card card-yellow" onClick={onOpenCalendario} style={{ cursor: 'pointer', position: 'relative' }}>
