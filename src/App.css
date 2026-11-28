@@ -1840,3 +1840,24 @@ body:has(.weekend-detail-overlay) .page-back-button {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+
+/* ===== HOME: riga a 3 card (Calendario + Vida + Fonti) =====
+   Desktop: nessuna modifica, 3 card da 190px stanno già in fila.
+   Mobile: 3 colonne invece di 2, così la Home resta su 3 righe e non scorre.
+   I sottotitoli sono nascosti solo in questa riga per far stare i testi. */
+@media (max-width: 768px) {
+  .home-cards-row.home-cards-row-3 {
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
+  .home-cards-row-3 .home-card {
+    padding: 10px 4px !important;
+  }
+  .home-cards-row-3 .card-title {
+    font-size: 11px !important;
+    overflow-wrap: break-word;
+  }
+  .home-cards-row-3 .card-subtitle {
+    display: none !important;
+  }
+}
