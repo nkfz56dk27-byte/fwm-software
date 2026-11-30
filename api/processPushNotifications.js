@@ -81,6 +81,45 @@ async function sendOneSignalNotification({ title, body, url = '/', data = {}, ta
   return res.json();
 }
 
+// ───────── Promemoria "articoli critici" ─────────
+// Un promemoria vecchio di oltre questa soglia non ha più senso: si salta.
+const MAX_RITARDO_CRITICI_MS = 12 * 60 * 60 * 1000;
+
+// true  = ci sono ancora articoli critici liberi (per quella giornata, se indicata) → si invia
+// false = non ce ne sono più → non si invia
+// null  = il controllo è fallito → si lascia pending e si riprova al prossimo giro
+async function ciSonoCriticiLiberi(notif) {
+  let dati = notif.data;
+  if (typeof dati === 'string') {
+    try { dati = JSON.parse(dati); } catch { dati = {}; }
+  }
+  const weekendId = dati && dati.weekend_id;
+  if (!weekendId) return true; // notifica senza riferimento al weekend: comportamento di prima
+  let query = supabase
+    .from('articoli')
+    .select('id', { count: 'exact', head: true })
+    .eq('weekend_id', weekendId)
+    .eq('critico', true)
+    .eq('stato', 'libero');
+  if (dati.giorno) query = query.eq('giorno', dati.giorno);
+  const { count, error } = await query;
+  if (error) {
+    console.error(`❌ [PUSH] Controllo articoli critici fallito (notifica ${notif.id}):`, error);
+    return null;
+  }
+  return (count || 0) > 0;
+}
+
+// Segna una notifica come non inviata di proposito. Se la colonna status non
+// accetta il valore 'skipped', ripiega su 'sent' così non resta pending.
+async function segnaSaltata(tableName, id, motivo) {
+  console.log(`⏭️ [PUSH] Notifica ${id} saltata: ${motivo}`);
+  const { error } = await supabase.from(tableName).update({ status: 'skipped', error: motivo }).eq('id', id);
+  if (error) {
+    await supabase.from(tableName).update({ status: 'sent' }).eq('id', id);
+  }
+}
+
 // Processa in parallelo (concorrenza limitata) tutte le notifiche pending di
 // UNA tabella, aggiornando lo stato di ciascuna in base all'esito.
 async function processaTabella(tableName, notifiche, buildPayload) {
@@ -121,11 +160,37 @@ export default async function handler(req, res) {
       .eq('status', 'pending');
     if (errorAccrediti) throw errorAccrediti;
 
-    const { data: generalNotifications, error: errorGeneral } = await supabase
+    // Solo le notifiche senza orario o con orario già arrivato: quelle programmate per il
+    // futuro (es. promemoria articoli critici del giorno dopo) restano in coda.
+    const adesso = new Date();
+    const { data: generalPending, error: errorGeneral } = await supabase
       .from('push_notifications')
       .select('*')
-      .eq('status', 'pending');
+      .eq('status', 'pending')
+      .or(`scheduled_for.is.null,scheduled_for.lte.${adesso.toISOString()}`);
     if (errorGeneral) throw errorGeneral;
+
+    // Promemoria "articoli critici": parte solo se per quella giornata ci sono ancora
+    // articoli critici liberi; altrimenti viene saltato.
+    const generalNotifications = [];
+    for (const notif of generalPending || []) {
+      if (notif.notification_type !== 'articoli_critici') {
+        generalNotifications.push(notif);
+        continue;
+      }
+      const quando = notif.scheduled_for ? new Date(notif.scheduled_for).getTime() : null;
+      if (quando && adesso.getTime() - quando > MAX_RITARDO_CRITICI_MS) {
+        await segnaSaltata('push_notifications', notif.id, 'promemoria scaduto da troppo tempo');
+        continue;
+      }
+      const esito = await ciSonoCriticiLiberi(notif);
+      if (esito === true) {
+        generalNotifications.push(notif);
+      } else if (esito === false) {
+        await segnaSaltata('push_notifications', notif.id, 'nessun articolo critico libero');
+      }
+      // esito === null: resta pending
+    }
 
     // Le tre tabelle vengono processate in parallelo tra loro (oltre alla
     // concorrenza interna su ogni singola tabella), invece che una dopo
