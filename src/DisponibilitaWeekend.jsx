@@ -640,7 +640,6 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
   const [nomeGP, setNomeGP] = useState('')
   const [dataInizio, setDataInizio] = useState('')
   const [dataFine, setDataFine] = useState('')
-  const [usaTemplate, setUsaTemplate] = useState(true)
   const [redattori, setRedattori] = useState(new Set(REDATTORI_DEFAULT))
   const [nuovoRedattore, setNuovoRedattore] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -680,10 +679,9 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
       .order('nome')
     
     setTemplates(data || [])
-    // Se c'è solo un template, selezionalo automaticamente
-    if (data && data.length === 1) {
-      setTemplateSelezionato(data[0].id)
-    }
+    // Un solo template: selezionato in automatico. Più template: la scelta è OBBLIGATORIA
+    // (la selezione precedente si azzera, apparteneva a un'altra categoria).
+    setTemplateSelezionato(data && data.length === 1 ? data[0].id : null)
   }
 
   async function caricaRedattoriCategoria(categoriaId) {
@@ -707,8 +705,31 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
     }
   }
 
+  // Template OBBLIGATORIO: senza un template valido il weekend non si apre.
+  const templateScelto = templates.find(t => String(t.id) === String(templateSelezionato)) || null
+  const templateValido = !!templateScelto && Array.isArray(templateScelto.articoli) && templateScelto.articoli.length > 0
+  const puoiCreare = !!nomeGP && !!dataInizio && !!dataFine && !!categoriaSelezionata && templateValido && !salvando
+
   async function creaWeekend() {
+    if (salvando) return
     if (!nomeGP || !dataInizio || !dataFine) return
+    if (!categoriaSelezionata) {
+      alert('Seleziona una categoria: i template articoli dipendono dalla categoria.')
+      return
+    }
+    if (!templateValido) {
+      alert('Seleziona un template articoli: senza template il weekend non può essere creato.')
+      return
+    }
+
+    // Ordina gli articoli del template PRIMA di toccare il database: se qualcosa va storto qui,
+    // non è stato scritto ancora niente.
+    const articoliOrdinati = [...templateScelto.articoli].sort((x, y) => {
+      if (x.giorno !== y.giorno) return String(x.giorno || '').localeCompare(String(y.giorno || ''))
+      if (x.categoria !== y.categoria) return String(x.categoria || '').localeCompare(String(y.categoria || ''))
+      return String(x.titolo || '').localeCompare(String(y.titolo || ''))
+    })
+
     setSalvando(true)
 
     // Calcola la data per la notifica generica (giorno prima dell'inizio, alle 9:00 fuso Roma)
@@ -742,46 +763,27 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
       return
     }
     
-    if (usaTemplate && templateSelezionato) {
-      // Carica il template selezionato
-      const template = templates.find(t => t.id === parseInt(templateSelezionato))
-      if (template && template.articoli) {
-        const articoli = template.articoli
-          .sort((a, b) => {
-            // Ordina per giorno, categoria, titolo
-            if (a.giorno !== b.giorno) return a.giorno.localeCompare(b.giorno)
-            if (a.categoria !== b.categoria) return a.categoria.localeCompare(b.categoria)
-            return a.titolo.localeCompare(b.titolo)
-          })
-          .map(t => ({ 
-            weekend_id: weekend.id, 
-            titolo: t.titolo, 
-            categoria: t.categoria, 
-            giorno: t.giorno, 
-            stato: 'libero', 
-            range_grassetto: t.range_grassetto || [],
-            critico: t.critico || false
-          }))
-        const { error: errorArticoli } = await supabase.from('articoli').insert(articoli)
-        if (errorArticoli) console.error('Errore creazione articoli:', errorArticoli)
-        giorniArticoliCreati = [...new Set(articoli.map(a => a.giorno))]
-      }
-    } else if (usaTemplate) {
-      // Fallback al template hardcoded se nessun template selezionato
-      const articoli = TEMPLATE_ARTICOLI.map(t => ({ 
-        weekend_id: weekend.id, 
-        titolo: t.titolo, 
-        categoria: t.categoria, 
-        giorno: t.giorno, 
-        stato: 'libero', 
-        range_grassetto: [],
-        critico: false
-      }))
-      const { error: errorArticoli } = await supabase.from('articoli').insert(articoli)
-      if (errorArticoli) console.error('Errore creazione articoli:', errorArticoli)
-      giorniArticoliCreati = [...new Set(articoli.map(a => a.giorno))]
+    // Articoli del weekend: copiati dal template scelto, flag "critico" compreso
+    const articoli = articoliOrdinati.map(t => ({
+      weekend_id: weekend.id,
+      titolo: t.titolo,
+      categoria: t.categoria,
+      giorno: t.giorno,
+      stato: 'libero',
+      range_grassetto: t.range_grassetto || [],
+      critico: t.critico === true || t.critico === 'true'
+    }))
+    const { error: errorArticoli } = await supabase.from('articoli').insert(articoli)
+    if (errorArticoli) {
+      // Mai un weekend senza articoli: se la copia dal template fallisce, annulla tutto
+      console.error('Errore creazione articoli:', errorArticoli)
+      await supabase.from('weekend').delete().eq('id', weekend.id)
+      alert('Errore nella creazione degli articoli: il weekend NON è stato creato. Riprova.')
+      setSalvando(false)
+      return
     }
-    
+    giorniArticoliCreati = [...new Set(articoli.map(a => a.giorno))]
+
     // Crea notifica interna (non blocca se fallisce)
     try {
       if (onCreaNotifica) {
@@ -791,43 +793,50 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
       console.error('Errore creazione notifica:', err)
     }
 
-    // Programma una notifica "articoli critici": la prima (il giorno prima dell'inizio weekend)
-    // controlla TUTTI i giorni insieme, dando una visione d'insieme prima che cominci il weekend.
-    // Le successive (una per ogni giorno successivo al primo) sono specifiche per quella singola
-    // giornata: il giorno prima di ogni giornata (es. giovedì per venerdì, venerdì per sabato, ecc.)
+    // Promemoria "articoli critici ancora liberi": UNO PER OGNI GIORNATA che ha articoli critici,
+    // programmato per le 9:00 del giorno PRIMA di quella giornata (es. giovedì per il venerdì).
+    // Le date delle singole giornate vengono dal calendario scelto (data inizio / data fine).
+    // All'apertura del weekend NON parte nulla: gli orari già passati vengono saltati.
+    // Al momento dell'invio il server deve mandare la notifica solo se per quella giornata
+    // (data.giorno) ci sono ancora articoli critici liberi.
     try {
       const { inserisciNotificaPush } = await import('./pushNotificationService')
-      const giorniOrdinati = giorniArticoliCreati
-        .filter(g => ordineGiorniSettimana.includes(g))
-        .sort((a, b) => ordineGiorniSettimana.indexOf(a) - ordineGiorniSettimana.indexOf(b))
-      if (giorniOrdinati.length > 0) {
-        const primoIndex = ordineGiorniSettimana.indexOf(giorniOrdinati[0])
-        for (let i = 0; i < giorniOrdinati.length; i++) {
-          const giornoId = giorniOrdinati[i]
-          const isPrimoGiorno = i === 0
-          const offset = ordineGiorniSettimana.indexOf(giornoId) - primoIndex
-          const dataGiorno = new Date(dataInizio)
-          dataGiorno.setDate(dataGiorno.getDate() + offset)
-          const dataNotificaGiorno = new Date(dataGiorno)
-          dataNotificaGiorno.setDate(dataNotificaGiorno.getDate() - 1)
-          dataNotificaGiorno.setHours(9, 0, 0, 0) // 9:00 AM fuso locale (Roma)
-          const nomeGiorno = GIORNI_WEEKEND.find(g => g.id === giornoId)?.nome || giornoId
-          await inserisciNotificaPush({
-            title: '⚠️ Articoli critici ancora liberi',
-            body: isPrimoGiorno
-              ? `Ci sono ancora articoli critici non selezionati per il weekend ${nomeGP}`
-              : `Ci sono ancora articoli critici non selezionati per ${nomeGiorno} (${nomeGP})`,
-            notification_type: 'articoli_critici',
-            target_all: true,
-            scheduled_for: dataNotificaGiorno.toISOString(),
-            // Il primo giorno non filtra per giorno: controlla tutto il weekend.
-            // I successivi filtrano solo sulla giornata specifica.
-            data: isPrimoGiorno
-              ? { weekend_id: weekend.id }
-              : { weekend_id: weekend.id, giorno: giornoId }
-          })
-          console.log(`[DEBUG] Notifica articoli critici (${isPrimoGiorno ? 'tutto il weekend' : nomeGiorno}) programmata per:`, dataNotificaGiorno.toISOString())
+      const giorniCritici = new Set(articoli.filter(a => a.critico).map(a => a.giorno))
+      const [aI, mI, gI] = dataInizio.split('-').map(Number)
+      const [aF, mF, gF] = dataFine.split('-').map(Number)
+      const inizio = new Date(aI, mI - 1, gI)
+      const fine = new Date(aF, mF - 1, gF)
+      const durata = Math.round((fine - inizio) / 86400000)
+      const GIORNO_SETTIMANA = { giovedi: 4, venerdi: 5, sabato: 6, domenica: 0 }
+      // Data reale di una giornata: quella che cade nel weekend scelto; se il weekend non la
+      // comprende (es. weekend da venerdì ma template con articoli del giovedì), la più vicina.
+      const dataDelGiorno = (giornoId) => {
+        const wd = GIORNO_SETTIMANA[giornoId]
+        if (wd === undefined) return null
+        const dopo = (wd - inizio.getDay() + 7) % 7   // prima occorrenza da data inizio in poi
+        const prima = dopo - 7                        // occorrenza precedente
+        let scarto = dopo
+        if (dopo > durata && (-prima) < (dopo - durata)) scarto = prima
+        return new Date(aI, mI - 1, gI + scarto)
+      }
+      for (const g of GIORNI_WEEKEND) {
+        if (!giorniCritici.has(g.id)) continue
+        const dataGiorno = dataDelGiorno(g.id)
+        if (!dataGiorno) continue
+        const quando = new Date(dataGiorno.getFullYear(), dataGiorno.getMonth(), dataGiorno.getDate() - 1, 9, 0, 0, 0)
+        if (quando.getTime() <= Date.now()) {
+          console.log(`[DEBUG] Notifica articoli critici ${g.nome} NON programmata: orario già passato (${quando.toISOString()})`)
+          continue
         }
+        await inserisciNotificaPush({
+          title: '⚠️ Articoli critici ancora liberi',
+          body: `Ci sono ancora articoli critici non selezionati per ${g.nome} (${nomeGP})`,
+          notification_type: 'articoli_critici',
+          target_all: true,
+          scheduled_for: quando.toISOString(),
+          data: { weekend_id: weekend.id, giorno: g.id }
+        })
+        console.log(`[DEBUG] Notifica articoli critici ${g.nome} programmata per:`, quando.toISOString())
       }
     } catch (err) {
       console.error('Errore programmazione notifiche articoli critici:', err)
@@ -901,7 +910,7 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
               </div>
             </div>
             <div>
-              <div style={{ fontSize: '14px', fontWeight: '600', marginBottom: '8px' }}>Categoria</div>
+              <div style={{ fontSize: '14px', fontWeight: '600', marginBottom: '8px' }}>Categoria <span style={{ color: '#FF3B30' }}>*</span></div>
               <select 
                 value={categoriaSelezionata || ''} 
                 onChange={e => setCategoriaSelezionata(e.target.value || null)} 
@@ -915,7 +924,7 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
                   cursor: 'pointer'
                 }}
               >
-                <option value="">Nessuna categoria</option>
+                <option value="">Seleziona una categoria…</option>
                 {categorie.map(cat => (
                   <option key={cat.id} value={cat.id}>{cat.nome}</option>
                 ))}
@@ -923,49 +932,49 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
             </div>
             <div style={{ height: '1px', background: '#e0e0e0' }}></div>
             <div>
-              <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '10px' }}>📋 Template Articoli</div>
-              
-              {templates.length > 0 ? (
+              <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '10px' }}>📋 Template Articoli <span style={{ color: '#FF3B30' }}>*</span></div>
+
+              {!categoriaSelezionata ? (
+                <div style={{ padding: '12px', background: '#FFF3CD', borderRadius: '8px', fontSize: '14px', color: '#856404' }}>
+                  ⚠️ Seleziona prima una categoria: i template dipendono dalla categoria.
+                </div>
+              ) : templates.length === 0 ? (
+                <div style={{ padding: '12px', background: '#FFF3CD', borderRadius: '8px', fontSize: '14px', color: '#856404' }}>
+                  ⚠️ Nessun template disponibile per questa categoria: senza template il weekend non può essere creato. <br />
+                  <span style={{ fontSize: '12px' }}>Vai in Gestione → Template Articoli per crearne uno.</span>
+                </div>
+              ) : (
                 <>
                   <div style={{ marginBottom: '10px' }}>
                     <select
                       value={templateSelezionato || ''}
-                      onChange={e => {
-                        setTemplateSelezionato(e.target.value || null)
-                        setUsaTemplate(!!e.target.value)
-                      }}
-                      style={{ 
-                        width: '100%', 
-                        padding: '10px', 
-                        borderRadius: '8px', 
-                        border: '1px solid #ddd', 
+                      onChange={e => setTemplateSelezionato(e.target.value || null)}
+                      style={{
+                        width: '100%',
+                        padding: '10px',
+                        borderRadius: '8px',
+                        border: templateValido ? '1px solid #ddd' : '2px solid #FF3B30',
                         fontSize: '14px',
                         background: 'white',
                         cursor: 'pointer'
                       }}
                     >
-                      <option value="">Nessun template (crea manualmente)</option>
+                      <option value="">— Seleziona un template —</option>
                       {templates.map(t => (
                         <option key={t.id} value={t.id}>{t.nome} ({t.articoli?.length || 0} articoli)</option>
                       ))}
                     </select>
                   </div>
-                  {templateSelezionato && (
+                  {templateValido ? (
                     <div style={{ padding: '10px', background: '#f0f0f0', borderRadius: '8px', fontSize: '12px', color: '#666' }}>
-                      ✓ Verranno creati {templates.find(t => t.id === parseInt(templateSelezionato))?.articoli?.length || 0} articoli
+                      ✓ Verranno creati {templateScelto.articoli.length} articoli, di cui {templateScelto.articoli.filter(a => a.critico === true || a.critico === 'true').length} critici
+                    </div>
+                  ) : (
+                    <div style={{ padding: '10px', background: '#FDECEA', borderRadius: '8px', fontSize: '12px', color: '#c0392b', fontWeight: 600 }}>
+                      Scegli un template per poter creare il weekend.
                     </div>
                   )}
                 </>
-              ) : categoriaSelezionata ? (
-                <div style={{ padding: '12px', background: '#FFF3CD', borderRadius: '8px', fontSize: '14px', color: '#856404' }}>
-                  ⚠️ Nessun template disponibile per questa categoria. <br />
-                  <span style={{ fontSize: '12px' }}>Vai in Gestione → Template Articoli per crearne uno.</span>
-                </div>
-              ) : (
-                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={usaTemplate} onChange={e => setUsaTemplate(e.target.checked)} style={{ width: '20px', height: '20px' }} />
-                  <span>Usa template standard (47 articoli)</span>
-                </label>
               )}
             </div>
             <div style={{ height: '1px', background: '#e0e0e0' }}></div>
@@ -989,7 +998,7 @@ function NuovoWeekendModal({ categoria, onClose, onCreated, onCreaNotifica }) {
         </div>
         <div style={{ display: 'flex', gap: '15px', justifyContent: 'flex-end', padding: '20px 30px', borderTop: '1px solid #e0e0e0' }}>
           <button onClick={onClose} style={{ padding: '10px 20px', background: '#f0f0f0', border: 'none', borderRadius: '10px', cursor: 'pointer' }}>Annulla</button>
-          <button onClick={creaWeekend} disabled={!nomeGP || !dataInizio || salvando} style={{ padding: '10px 20px', background: (!nomeGP || !dataInizio || salvando) ? '#ccc' : '#34C759', color: 'white', border: 'none', borderRadius: '10px', cursor: (!nomeGP || !dataInizio || salvando) ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}>
+          <button onClick={creaWeekend} disabled={!puoiCreare} title={puoiCreare ? '' : 'Compila nome, date, categoria e seleziona un template'} style={{ padding: '10px 20px', background: !puoiCreare ? '#ccc' : '#34C759', color: 'white', border: 'none', borderRadius: '10px', cursor: !puoiCreare ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}>
             {salvando ? 'Creazione...' : 'Crea Tabella'}
           </button>
         </div>
