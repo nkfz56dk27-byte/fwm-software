@@ -6,6 +6,12 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      '^/api/jolpica-proxy\\?endpoint=': {
+        target: 'https://api.jolpi.ca',
+        changeOrigin: true,
+        headers: { 'user-agent': 'FWM-Software/1.0' },
+        rewrite: (path) => '/ergast/f1' + new URL(path, 'http://localhost').searchParams.get('endpoint')
+      },
       '/rss-proxy': {
         target: 'https://www.autosport.com',
         changeOrigin: true,
