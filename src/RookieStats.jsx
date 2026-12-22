@@ -72,7 +72,10 @@ export default function RookieStats({ anno, annoCorrente, fetchFromJolpica, pane
   const [nuove, setNuove] = useState({})
   const [errore, setErrore] = useState(null)
   const [tentativo, setTentativo] = useState(0)
-  const [quante, setQuante] = useState(5)
+  const [dalScelto, setDal] = useState(null)
+  const [alScelto, setAl] = useState(null)
+  const [ordinaPer, setOrdine] = useState('rendimento')
+  const [dalTopScelto, setDalTop] = useState(null)
 
   // Si scaricano solo le stagioni successive allo storico salvato (di norma quella in corso)
   useEffect(() => {
@@ -115,9 +118,29 @@ export default function RookieStats({ anno, annoCorrente, fetchFromJolpica, pane
   }
 
   const annuali = tutti.filter(r => r.anno === anno).sort((a, b) => b.punti - a.punti || (a.migliore ?? 99) - (b.migliore ?? 99))
-  const ultime = tutti.filter(r => r.anno > anno - quante && r.anno <= anno)
-    .sort((a, b) => b.anno - a.anno || b.rendimento - a.rendimento)
-  const top5 = tutti.filter(r => r.anno >= 2000 && r.gp * 2 >= r.gareStagione)
+  const primo = Math.min(...storico.rookie.map(r => r.anno))
+  const minimo = primo === 1950 ? 1951 : 2000 // prima di questo i veterani non sono riconoscibili
+  const al = alScelto ?? anno
+  const dal = Math.min(dalScelto ?? Math.max(minimo, al - 4), al)
+  const dalTop = dalTopScelto ?? minimo
+  const anni = [...new Set(tutti.map(r => r.anno))].filter(a => a >= minimo).sort((a, b) => b - a)
+  const ordini = {
+    rendimento: ['Rendimento', (a, b) => b.rendimento - a.rendimento],
+    podi: ['Podi', (a, b) => b.podi - a.podi],
+    gara: ['Miglior gara', (a, b) => (a.migliore ?? 99) - (b.migliore ?? 99)],
+    griglia: ['Miglior griglia', (a, b) => (a.griglia ?? 99) - (b.griglia ?? 99)],
+    gp: ['GP disputati', (a, b) => b.gp - a.gp],
+    anno: ['Anno', (a, b) => b.anno - a.anno]
+  }
+  const periodo = tutti.filter(r => r.anno >= dal && r.anno <= al)
+    .sort((a, b) => ordini[ordinaPer][1](a, b) || b.rendimento - a.rendimento)
+  const menuAnni = (valore, cambia) => (
+    <select value={valore} onChange={e => cambia(Number(e.target.value))} style={{ margin: '0 10px 0 4px' }}>
+      {anni.map(a => <option key={a} value={a}>{a}</option>)}
+    </select>
+  )
+
+  const top5 = tutti.filter(r => r.anno >= dalTop && r.gp * 2 >= r.gareStagione)
     .sort((a, b) => b.rendimento - a.rendimento || b.podi - a.podi)
     .slice(0, 5)
 
@@ -163,16 +186,22 @@ export default function RookieStats({ anno, annoCorrente, fetchFromJolpica, pane
       <h4>Stagione {anno}</h4>
       {!caricata ? <p>Carico la stagione…</p> : annuali.length ? tabella(annuali, false) : <p>Nessun rookie in questa stagione.</p>}
 
-      <h4>
-        Ultime {quante} stagioni{' '}
-        {[5, 10].map(n => <button key={n} onClick={() => setQuante(n)} disabled={quante === n} style={{ marginLeft: '6px' }}>{n}</button>)}
-      </h4>
-      {tabella(ultime, true)}
+      <h4>Rookie dal {dal} al {al}</h4>
+      <div style={{ marginBottom: '10px' }}>
+        Dal {menuAnni(dal, setDal)}
+        al {menuAnni(al, setAl)}
+        Ordina per
+        <select value={ordinaPer} onChange={e => setOrdine(e.target.value)} style={{ margin: '0 10px 0 4px' }}>
+          {Object.entries(ordini).map(([k, [nome]]) => <option key={k} value={k}>{nome}</option>)}
+        </select>
+        {[5, 10].map(n => <button key={n} onClick={() => setDal(Math.max(minimo, al - n + 1))} style={{ marginRight: '6px' }}>Ultime {n}</button>)}
+      </div>
+      {tabella(periodo, true)}
 
-      <h4>Top 5 dal 2000</h4>
+      <h4>Top 5 dal {menuAnni(dalTop, setDalTop)}</h4>
       {tabella(top5, true)}
       <p style={{ fontSize: '12px', opacity: 0.7 }}>
-        Rendimento: punti gara con il sistema attuale, in percentuale sul massimo della stagione. Top 5: dal 2000, con almeno metà dei GP disputati.
+        Rendimento: punti gara con il sistema attuale, in percentuale sul massimo della stagione. Top 5: con almeno metà dei GP disputati.
       </p>
     </div>
   )
