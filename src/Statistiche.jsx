@@ -26,7 +26,7 @@ const fetchInCoda = async (url) => {
     if (risposta.status === 429 && tentativo < 2) { await pausa(5000 * (tentativo + 1)); continue }
     if (risposta.ok && cache) {
       const corpo = await risposta.clone().text()
-      await cache.put(chiave, new Response(corpo, { headers: { 'x-salvata': String(Date.now()) } })).catch(() => {})
+      if (!corpo.includes('"total":"0"')) await cache.put(chiave, new Response(corpo, { headers: { 'x-salvata': String(Date.now()) } })).catch(() => {})
     }
     return risposta
   }
