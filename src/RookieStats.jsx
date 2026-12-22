@@ -137,8 +137,8 @@ export default function RookieStats({ anno, annoCorrente, fetchFromJolpica, pane
                 {[
                   i + 1,
                   r.nome,
-                  conAnno ? r.anno : (ufficiale?.position ? `P${ufficiale.position}` : '-'),
-                  conAnno ? `${r.rendimento.toFixed(1)}%` : (ufficiale?.points ?? '-'),
+                  conAnno ? r.anno : ((ufficiale?.position ?? r.posizione) ? `P${ufficiale?.position ?? r.posizione}` : '-'),
+                  conAnno ? `${r.rendimento.toFixed(1)}%` : (ufficiale?.points ?? r.puntiUfficiali ?? '-'),
                   r.gp,
                   r.podi,
                   r.migliore ? `P${r.migliore}` : '-',
