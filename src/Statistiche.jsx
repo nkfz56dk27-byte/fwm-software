@@ -1,11 +1,36 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabaseClient'
+import RookieStats from './RookieStats'
 
 const JOLPICA_PROXY_URL = '/api/jolpica-proxy'
 const DHL_PITSTOP_PROXY_URL = '/api/dhl-pitstops'
 const REMOTE_API_BASE_URL = 'https://fwm-software.vercel.app'
 const DHL_DEV_PROXY_BASE = '/dhl-proxy'
 const DHL_PITSTOP_REFRESH_MS = 5 * 60 * 1000
+
+// Coda e cache per Jolpica: evita gli errori 429
+let turno = Promise.resolve()
+const pausa = (ms) => new Promise(r => setTimeout(r, ms))
+const fetchInCoda = async (url) => {
+  const chiave = new URL(url, window.location.origin).href
+  const anno = Number(decodeURIComponent(url).match(/endpoint=\/(\d{4})/)?.[1])
+  const durata = anno && anno < new Date().getFullYear() ? 30 * 86400000 : 3600000
+  const cache = await window.caches?.open('fwm-jolpica').catch(() => null)
+  const salvata = await cache?.match(chiave)
+  if (salvata && Date.now() - Number(salvata.headers.get('x-salvata')) < durata) return salvata
+  for (let tentativo = 0; ; tentativo++) {
+    const mio = turno
+    turno = mio.then(() => pausa(350))
+    await mio
+    const risposta = await fetch(url)
+    if (risposta.status === 429 && tentativo < 2) { await pausa(5000 * (tentativo + 1)); continue }
+    if (risposta.ok && cache) {
+      const corpo = await risposta.clone().text()
+      await cache.put(chiave, new Response(corpo, { headers: { 'x-salvata': String(Date.now()) } })).catch(() => {})
+    }
+    return risposta
+  }
+}
 
 const decodeHtmlEntities = (value) => String(value || '')
   .replace(/&nbsp;/gi, ' ')
@@ -1393,7 +1418,7 @@ export default function Statistiche({ onClose, user, isMobile, campionati }) {
 
       for (const candidateUrl of candidateUrls) {
         try {
-          const response = await fetch(candidateUrl)
+          const response = await fetchInCoda(candidateUrl)
 
           if (!response.ok) {
             // Jolpica returns 400 for some endpoints (e.g. laps/pitstops for 'current')
@@ -6074,6 +6099,16 @@ export default function Statistiche({ onClose, user, isMobile, campionati }) {
           </div>
         </div>
       </div>
+
+      <RookieStats
+        anno={Number(selectedSeason === 'current' ? currentSeason : selectedSeason)}
+        annoCorrente={Number(currentSeason) || null}
+        classifica={statistiche.driverStandings}
+        fetchFromJolpica={fetchFromJolpica}
+        panelStyle={darkPanelStyle(isMobile)}
+        titleStyle={sectionTitleStyle(isMobile)}
+        isMobile={isMobile}
+      />
 
       <div style={{
         maxWidth: '1200px',
