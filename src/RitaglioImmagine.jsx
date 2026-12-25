@@ -5,6 +5,7 @@ import { supabase } from './supabaseClient'
 import TextOverlay, { drawTextBoxOnCanvas, createTextBox } from './TestoPost'
 import GuideLines from './LineeGuida'
 import TecnicaOverlay, { TecnicaPanel, FRECCIA_TECNICA, OVALE_TECNICA_URL, CORNICE_TECNICA_URL, EvidenziaModal, preparaSvg, creaFreccia, creaLente, creaTesto, precaricaFrecce, precaricaTesti, disegnaTecnicaSuCanvas } from './Tecnica'
+import { LivelliImmagini, LivelliManiglia, LivelliPannello, disegnaLivelli, aggiungiLivelli } from './LivelliFoto'
 
 // CSS per nascondere la barra di scorrimento nativa nell'area zoomata (resta comunque
   // possibile scorrere con mouse/trackpad/touch, solo non si vede più la striscia grigia)
@@ -115,6 +116,12 @@ const resizeStateRef = useRef({ corner: null, startScale: 1, startDist: 0, cente
   const [noteSaving, setNoteSaving] = useState(false)
   const [mobileImgStyle, setMobileImgStyle] = useState({ width: '100%', height: 'auto' }) // FIX MOBILE: dimensioni immagine
   // (croce di centratura manuale rimossa: sostituita dalle linee guida blu automatiche)
+  const [livelli, setLivelli] = useState([]) // foto aggiunte sopra lo sfondo
+  const [livelloScelto, setLivelloScelto] = useState(null)
+  const livelloInputRef = useRef(null)
+  const [sfondoBloccato, setSfondoBloccato] = useState(true)
+  const [mostraLivelli, setMostraLivelli] = useState(false)
+  const [aggiungiAttivo, setAggiungiAttivo] = useState(false) // solo se attivo il trascinamento crea livelli
   const [canvasBackground, setCanvasBackground] = useState('#000000') // Colore delle strisce del canvas
   const [textBoxes, setTextBoxes] = useState([]) // Caselle di testo (solo NORMALE/COVER)
   const [guideLines, setGuideLines] = useState([]) // Linee guida viola (solo POST SOCIAL)
@@ -141,7 +148,39 @@ const resizeStateRef = useRef({ corner: null, startScale: 1, startDist: 0, cente
 
   const fileInputRef = useRef(null)
   const logosRef = useRef({ formula1it: null, blogformulae: null })
+  useEffect(() => { if (!selectedImage) { setLivelli([]); setLivelloScelto(null); setMostraLivelli(false); setSfondoBloccato(true); setAggiungiAttivo(false) } }, [selectedImage])
   const containerRef = useRef(null)
+  // Canc (o Backspace) elimina il livello selezionato
+  useEffect(() => {
+    if (!livelloScelto || projectMode === 'postsocial') return
+    const tasto = (e) => {
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return
+      if (e.target.closest?.('textarea, [contenteditable="true"], input:not([type="range"])')) return
+      e.preventDefault()
+      setLivelli(prev => prev.filter(l => l.id !== livelloScelto))
+      setLivelloScelto(null)
+    }
+    window.addEventListener('keydown', tasto)
+    return () => window.removeEventListener('keydown', tasto)
+  }, [livelloScelto, projectMode])
+  // Trascina un file dal computer sull'anteprima per aggiungerlo come livello
+  useEffect(() => {
+    if (!selectedImage || projectMode === 'postsocial' || !aggiungiAttivo) return
+    const sopra = (e) => {
+      const r = containerRef.current?.getBoundingClientRect()
+      return r && e.dataTransfer?.types.includes('Files') && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+    }
+    const over = (e) => { if (sopra(e)) e.preventDefault() }
+    const drop = (e) => {
+      if (!sopra(e)) return
+      e.preventDefault()
+      e.stopPropagation()
+      aggiungiLivelli({ target: { files: e.dataTransfer.files } }, setLivelli, setLivelloScelto)
+    }
+    window.addEventListener('dragover', over, true)
+    window.addEventListener('drop', drop, true)
+    return () => { window.removeEventListener('dragover', over, true); window.removeEventListener('drop', drop, true) }
+  }, [selectedImage, projectMode, aggiungiAttivo])
   const [windowWidth, setWindowWidth] = useState(typeof window !== 'undefined' ? window.innerWidth : 1000)
   const [windowHeight, setWindowHeight] = useState(typeof window !== 'undefined' ? window.innerHeight : 800)
 
@@ -1172,10 +1211,10 @@ const TESTO_BASSO_REALE = posCfg.basso
           let blob
           if (exportFormat === 'image/webp') {
             const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-            const webpBuffer = await encodeWebp(imageData, { quality: 100, lossless: true })
+            const webpBuffer = await encodeWebp(imageData, { quality: 80 }) // qualità MEDIA
             blob = new Blob([webpBuffer], { type: 'image/webp' })
           } else {
-            let dataUrl = canvas.toDataURL(exportFormat, quality)
+            let dataUrl = canvas.toDataURL(exportFormat, exportFormat === 'image/webp' ? 0.8 : quality)
             if (exportFormat === 'image/jpeg') {
               const exifObj = {
                 '0th': {
@@ -1293,6 +1332,7 @@ const TESTO_BASSO_REALE = posCfg.basso
         // Logica COVER: riempi tutto il canvas con objectFit cover
         ctx.fillStyle = "#ffffff"
         ctx.fillRect(0, 0, canvas.width, canvas.height)
+        if (projectMode !== 'postsocial') await disegnaLivelli(ctx, livelli.filter(l => l.sotto), canvas.width, canvas.height)
         
         // Calcola le dimensioni per riempire tutto il canvas (object-fit: cover)
         const canvasRatio = canvas.width / canvas.height
@@ -1358,6 +1398,7 @@ const TESTO_BASSO_REALE = posCfg.basso
 
         ctx.fillStyle = "#ffffff"
         ctx.fillRect(0, 0, canvas.width, canvas.height)
+        if (projectMode !== 'postsocial') await disegnaLivelli(ctx, livelli.filter(l => l.sotto), canvas.width, canvas.height)
 
         if (projectMode === 'postsocial') {
           // Ritaglia la foto alla stessa fascia fissa usata in anteprima (larghezza intera,
@@ -1372,6 +1413,8 @@ const TESTO_BASSO_REALE = posCfg.basso
           ctx.drawImage(img, baseX + offsetX, baseY + offsetY, drawW, drawH)
         }
       }
+
+      if (projectMode !== 'postsocial') await disegnaLivelli(ctx, livelli.filter(l => !l.sotto), canvas.width, canvas.height)
 
      // --- GRAFICA SOVRAPPOSTA + TESTO (solo POST SOCIAL) ---
       if (projectMode === 'postsocial') {
@@ -1431,10 +1474,10 @@ const TESTO_BASSO_REALE = posCfg.basso
 
         if (exportFormat === 'image/webp') {
           const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-          const webpBuffer = await encodeWebp(imageData, { quality: 100, lossless: true })
+          const webpBuffer = await encodeWebp(imageData, { quality: 80 }) // qualità MEDIA
           blob = new Blob([webpBuffer], { type: 'image/webp' })
         } else {
-          let dataUrl = canvas.toDataURL(exportFormat, quality)
+          let dataUrl = canvas.toDataURL(exportFormat, exportFormat === 'image/webp' ? 0.8 : quality)
           if (exportFormat === 'image/jpeg') {
             const exifObj = {
               '0th': {
@@ -2522,6 +2565,8 @@ const TESTO_BASSO_REALE = posCfg.basso
                         {projectMode === 'postsocial' && <AddMenuButton />}
                         <div style={{ height: '1px', background: '#f2f2f2', margin: '6px 4px' }} />
 
+                        {projectMode !== 'postsocial' && <ToolIconButton icon="➕" label="Aggiungi livello" active={aggiungiAttivo} onClick={() => setAggiungiAttivo(v => !v)} />}
+                        {projectMode !== 'postsocial' && <ToolIconButton icon="🗂️" label="Livelli" active={mostraLivelli} onClick={() => setMostraLivelli(v => !v)} />}
                         <ToolIconButton icon="📷" label="Nuova foto" onClick={() => fileInputRef.current.click()} />
                       </div>
                     )}
@@ -2679,7 +2724,7 @@ const TESTO_BASSO_REALE = posCfg.basso
                                 e.currentTarget.dataset.startY = y
                               }}
                               onTouchEnd={() => { setIsDragging(false); setPhotoSnapGuides({ v: false, h: false }) }}
-                              style={{ 
+                              style={{ isolation: 'isolate', 
                                 width: `${zoomedWidth}px`, 
                                 height: `${zoomedHeight}px`, 
                                 background: canvasBackground, 
@@ -2788,6 +2833,8 @@ const TESTO_BASSO_REALE = posCfg.basso
                                   transformOrigin: 'center'
                                 }} />
                               )}
+
+                              {projectMode !== 'postsocial' && <LivelliImmagini livelli={livelli} onSelect={setLivelloScelto} onChange={setLivelli} />}
 
                               {conLogo && (
                                 <div style={{ position: 'absolute', bottom: `${logoConfig[selectedLogo].offsetYPercent * 100}%`, left: 0, right: 0, display: 'flex', justifyContent: 'center' }}>
@@ -2948,6 +2995,10 @@ const TESTO_BASSO_REALE = posCfg.basso
                                 }}
                               />
                             )}
+
+                            {projectMode !== 'postsocial' && (
+                              <LivelliManiglia isMobile={isMobile} livelli={livelli} selezionato={livelloScelto} onChange={setLivelli} width={zoomedWidth} height={zoomedHeight} />
+                            )}
                           </div>
                         </div>
                       </div>
@@ -3002,6 +3053,10 @@ const TESTO_BASSO_REALE = posCfg.basso
                     </div>
                   )}
                   </div>
+                  <input ref={livelloInputRef} type="file" accept="image/*" multiple style={{ display: 'none' }} onChange={(e) => aggiungiLivelli(e, setLivelli, setLivelloScelto)} />
+                  {projectMode !== 'postsocial' && mostraLivelli && selectedImage && (
+                    <LivelliPannello livelli={livelli} onChange={setLivelli} selezionato={livelloScelto} onSelect={setLivelloScelto} sfondo={selectedImage} bloccato={sfondoBloccato} onBlocco={setSfondoBloccato} onAggiungi={() => livelloInputRef.current.click()} onChiudi={() => setMostraLivelli(false)} isMobile={isMobile} />
+                  )}
                   {(projectMode === 'normale' || projectMode === 'tecnica' || projectMode === 'postsocial') && (
                     <div style={{ width: `${containerWidth + (showRulers && projectMode === 'postsocial' ? 20 : 0)}px`, textAlign: 'center', marginTop: '10px' }}>
                       <div
@@ -3096,6 +3151,8 @@ const TESTO_BASSO_REALE = posCfg.basso
                         <ToolIconButton icon="🖼️" label="Logo" active={conLogo} onClick={() => setConLogo(!conLogo)} vertical={false} />
                         {projectMode === 'tecnica' && <TecnicaMenuButton vertical={false} />}
                         {projectMode === 'postsocial' && <AddMenuButton vertical={false} />}
+                        {projectMode !== 'postsocial' && <ToolIconButton icon="➕" label="Aggiungi livello" onClick={() => livelloInputRef.current.click()} vertical={false} />}
+                        {projectMode !== 'postsocial' && <ToolIconButton icon="🗂️" label="Livelli" active={mostraLivelli} onClick={() => setMostraLivelli(v => !v)} vertical={false} />}
                         <ToolIconButton icon="📷" label="Nuova foto" onClick={() => fileInputRef.current.click()} vertical={false} />
                       </div>
                     </div>
