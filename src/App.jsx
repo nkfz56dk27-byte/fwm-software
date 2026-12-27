@@ -65,6 +65,7 @@ import CheckSVG from "./assets/check.svg"
 import VidaPNG from "./assets/vida.png"
 import InformazioniPNG from "./assets/inormazioni.png"
 import RitaglioImmagine from './RitaglioImmagine'
+import Novita from './Novita.jsx'
 import VidaMenu from './VidaMenu'
 import CalendarioAccrediti from './CalendarioAccrediti'
 import DisponibilitaWeekend from './DisponibilitaWeekend.jsx'
@@ -853,6 +854,7 @@ function App() {
   return (
     <>
       {renderScreen()}
+      {user && !mustChangePassword && <Novita user={user} />}
 
       {/* ===== TAB BAR PERSISTENTE (mobile, stile iOS) — resta fissa su TUTTE le schermate ===== */}
       {mostraTabBarPersistente && (
@@ -5309,6 +5311,10 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
                   Link Web
                 </button>
               )}
+              <button className="btn-nuovo btn-nuovo-tool" onClick={() => window.dispatchEvent(new Event('fwm:novita'))} style={{ background: 'rgba(255,45,85,0.12)', color: '#FF2D55' }}>
+                <svg className="icon" viewBox="0 0 24 24" fill="currentColor"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg>
+                Novità
+              </button>
             </>
           )}
         </div>
@@ -5361,6 +5367,13 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
                   <svg className="sheet-list-chevron" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M9 6l6 6-6 6"/></svg>
                 </button>
               )}
+              <button className="sheet-list-item" onClick={() => { setShowStrumenti(false); window.dispatchEvent(new Event('fwm:novita')) }}>
+                <span className="sheet-list-icon" style={{ background: 'rgba(255,45,85,0.14)', color: '#FF2D55' }}>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></svg>
+                </span>
+                <span className="sheet-list-label">Novità</span>
+                <svg className="sheet-list-chevron" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M9 6l6 6-6 6"/></svg>
+              </button>
             </div>
           </div>
         </div>
