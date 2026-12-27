@@ -220,7 +220,7 @@ export default function Novita({ user }) {
       )}
 
       {(prova || (daLeggere.length > 0 && !gestione)) && (
-        <div className="modal-container" style={{ zIndex: 99999 }}>
+        <div className="modal-container" style={{ zIndex: 99999, alignItems: 'center', justifyContent: 'center' }}>
           {/* Tutto il pop-up è una card grande, con gli stessi colori della Home */}
           <div style={{ width: '100%', maxWidth: 440, maxHeight: '80vh', margin: 16, display: 'flex', flexDirection: 'column', overflow: 'hidden', textAlign: 'left', color: '#fff', background: 'rgba(100,100,102,0.94)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', border: '2px solid rgba(255,255,255,0.35)', borderRadius: 30, boxShadow: '0 18px 45px rgba(0,0,0,0.35)', textShadow: '0 1px 3px rgba(0,0,0,0.35)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '18px 18px 12px', position: 'relative', zIndex: 2 }}>
