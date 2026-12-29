@@ -2,9 +2,10 @@
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(registrations => {
     registrations.forEach(reg => {
-      if (!reg.active || !reg.active.scriptURL.includes('OneSignalSDKWorker.js')) {
+      const worker = reg.active || reg.waiting || reg.installing;
+      if (!worker || !worker.scriptURL.includes('OneSignalSDKWorker.js')) {
         reg.unregister();
-        console.log('Service worker rimosso:', reg.active && reg.active.scriptURL);
+        console.log('Service worker rimosso:', worker && worker.scriptURL);
       }
     });
   });

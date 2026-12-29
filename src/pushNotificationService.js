@@ -65,7 +65,7 @@ import { supabase } from './supabaseClient'
 /**
  * Rilevare il tipo di dispositivo
  */
-function detectDeviceType() {
+export function detectDeviceType() {
   const ua = navigator.userAgent
   if (/mobile|android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(ua.toLowerCase())) {
     if (/ipad|android(?!.*mobi)|android.*tablet/i.test(ua.toLowerCase())) {

@@ -1,144 +1,65 @@
-import { useState } from 'react'
-import { registraDispositivoNotifiche } from './pushNotificationService'
-import { initializeNativeNotifications } from './nativeNotificationHandler'
+import { useEffect, useState } from 'react'
+import { initializeOneSignal, chiediPermesso, isIOS, isInstallata } from './src/onesignal.js'
 
-export default function NotificationPrompt({ username, onClose }) {
-  const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState('')
+const CHIESTO = 'notifiche_richiesta_unica'   // richiesta gia' fatta su questo dispositivo
+const SPIEGATO = 'notifiche_istruzioni_ios'   // istruzioni iPhone chiuse (solo per questa sessione)
 
-  const handleEnable = async () => {
-    setLoading(true)
-    setMessage('Richiedo autorizzazione...')
+export default function NotificationPrompt() {
+  const [tipo, setTipo] = useState(null)
 
-    try {
-      // Richiedi il permesso per le notifiche
-      if (!('Notification' in window)) {
-        setMessage('❌ Le notifiche non sono supportate dal tuo browser')
-        setLoading(false)
-        return
-      }
-
-      if (Notification.permission === 'denied') {
-        setMessage('❌ Hai già rifiutato le notifiche. Controlla le impostazioni del browser.')
-        setLoading(false)
-        return
-      }
-
-      // Inizializza le notifiche native (iOS/Android)
-      setMessage('🔧 Configurazione notifiche per il tuo dispositivo...')
-      const nativeInitSuccess = await initializeNativeNotifications(username)
-
-      if (!nativeInitSuccess) {
-        setMessage('⚠️ Notifiche non completamente supportate, continuo comunque...')
-      }
-
-      // Registra il dispositivo per ricevere notifiche via Supabase
-      setMessage('✅ Registrazione dispositivo...')
-      const success = await registraDispositivoNotifiche(username)
-
-      if (success) {
-        setMessage('✅ Dispositivo registrato! Riceverai notifiche push.')
-        console.log('✅ Notifiche completamente configurate per:', username)
-        // Salva il flag che il permesso è stato concesso
-        localStorage.setItem('notificheAsked', '1')
-        
-        setTimeout(() => {
-          onClose()
-        }, 2000)
-      } else {
-        setMessage('❌ Errore nella registrazione del dispositivo. Prova più tardi.')
-      }
-    } catch (error) {
-      console.error('Errore:', error)
-      setMessage(`❌ Errore: ${error.message}`)
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    if (localStorage.getItem(CHIESTO)) return
+    if (isIOS() && !isInstallata()) {
+      if (!sessionStorage.getItem(SPIEGATO)) setTipo('ios')
+      return
     }
+    let montato = true
+    initializeOneSignal().then((OneSignal) => {
+      if (montato && OneSignal && OneSignal.Notifications.isPushSupported() && Notification.permission === 'default') {
+        setTipo('chiedi')
+      }
+    })
+    return () => { montato = false }
+  }, [])
+
+  if (!tipo) return null
+
+  const chiudi = () => {
+    if (tipo === 'ios') sessionStorage.setItem(SPIEGATO, '1')
+    else localStorage.setItem(CHIESTO, '1')
+    setTipo(null)
   }
 
+  const attiva = () => {
+    chiediPermesso()
+    chiudi()
+  }
+
+  const bottone = { flex: 1, padding: 13, border: 'none', borderRadius: 'var(--glass-radius-pill, 100px)', fontSize: 15, fontWeight: 700, cursor: 'pointer' }
+
   return (
-    <div
-      style={{
-        position: 'fixed',
-        top: '50%',
-        left: '50%',
-        transform: 'translate(-50%, -50%)',
-        backgroundColor: 'white',
-        padding: '30px',
-        borderRadius: '10px',
-        boxShadow: '0 4px 6px rgba(0, 0, 0, 0.2)',
-        zIndex: 1000,
-        maxWidth: '400px',
-        textAlign: 'center',
-        fontFamily: 'system-ui, -apple-system, sans-serif'
-      }}
-    >
-      <h2 style={{ marginTop: 0, marginBottom: '15px', color: '#333' }}>🔔 Notifiche Push</h2>
-      
-      <p style={{ marginBottom: '20px', color: '#666' }}>
-        Attiva le notifiche per ricevere gli aggiornamenti quando non sei sull'app, anche in background.
-      </p>
-
-      {message && (
-        <div
-          style={{
-            marginBottom: '15px',
-            padding: '10px',
-            backgroundColor: message.startsWith('✅') ? '#d4edda' : 
-                              message.startsWith('❌') ? '#f8d7da' : '#e2e3e5',
-            borderRadius: '5px',
-            color: message.startsWith('✅') ? '#155724' : 
-                   message.startsWith('❌') ? '#721c24' : '#383d41',
-            fontSize: '14px'
-          }}
-        >
-          {message}
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.35)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 10000 }}>
+      <div role="dialog" aria-modal="true" style={{ background: 'rgba(255,255,255,0.92)', color: 'var(--glass-text-primary, #1c1c1e)', borderRadius: 'var(--glass-radius-lg, 28px)', boxShadow: 'var(--glass-shadow, 0 8px 32px rgba(0,0,0,0.12))', padding: 24, maxWidth: 360, width: '100%', textAlign: 'center' }}>
+        <img src="/android-chrome-192x192.png" alt="FWM" width="96" height="96" style={{ display: 'block', margin: '0 auto 12px' }} />
+        <h2 style={{ margin: '0 0 12px', fontSize: 20 }}>
+          {tipo === 'ios' ? 'Aggiungi l\u2019app alla Home' : 'Vuoi attivare le notifiche?'}
+        </h2>
+        <p style={{ margin: '0 0 20px', color: 'var(--glass-text-secondary, #666)', lineHeight: 1.5 }}>
+          {tipo === 'ios'
+            ? 'Per ricevere le notifiche: tocca Condividi, poi "Aggiungi alla schermata Home" e apri l\u2019app dalla nuova icona.'
+            : 'Riceverai gli avvisi anche quando l\u2019app \u00e8 chiusa.'}
+        </p>
+        <div style={{ display: 'flex', gap: 10 }}>
+          {tipo === 'ios' ? (
+            <button onClick={chiudi} style={{ ...bottone, background: 'var(--glass-accent-blue, #0A84FF)', color: '#fff' }}>Ho capito</button>
+          ) : (
+            <>
+              <button onClick={chiudi} style={{ ...bottone, background: 'rgba(120,120,128,0.16)', color: 'var(--glass-text-primary, #1c1c1e)' }}>No, grazie</button>
+              <button onClick={attiva} style={{ ...bottone, background: 'var(--glass-accent-blue, #0A84FF)', color: '#fff' }}>Attiva</button>
+            </>
+          )}
         </div>
-      )}
-
-      <div style={{ display: 'flex', gap: '10px' }}>
-        <button
-          onClick={handleEnable}
-          disabled={loading}
-          style={{
-            flex: 1,
-            padding: '10px 20px',
-            backgroundColor: '#007bff',
-            color: 'white',
-            border: 'none',
-            borderRadius: '5px',
-            cursor: loading ? 'not-allowed' : 'pointer',
-            opacity: loading ? 0.6 : 1,
-            fontSize: '14px',
-            fontWeight: 'bold'
-          }}
-        >
-          {loading ? '⏳ Caricamento...' : '✅ Abilita Notifiche'}
-        </button>
-        
-        <button
-          onClick={() => {
-            // Salva il flag che è stato chiesto, così non lo chiediamo più fino a quando il permesso non cambia
-            localStorage.setItem('notificheAsked', '1')
-            onClose()
-          }}
-          disabled={loading}
-          style={{
-            flex: 1,
-            padding: '10px 20px',
-            backgroundColor: '#6c757d',
-            color: 'white',
-            border: 'none',
-            borderRadius: '5px',
-            cursor: loading ? 'not-allowed' : 'pointer',
-            opacity: loading ? 0.6 : 1,
-            fontSize: '14px'
-          }}
-        >
-          Più Tardi
-        </button>
       </div>
     </div>
   )
 }
-

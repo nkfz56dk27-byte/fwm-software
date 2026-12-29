@@ -77,9 +77,9 @@ import ProssimoEvento from './ProssimoEvento.jsx'
 import EventiMobileMenu from './EventiMobileMenu.jsx'
 import GuidaFunzioni from './GuidaFunzioni.jsx'
 import OrdinaTabellaClassifica from './OrdinaTabellaClassifica.jsx'
-import { initializeOneSignal } from './src/onesignal.js'
+import { initializeOneSignal, ascoltaIscrizione, chiediPermesso, isIOS, isInstallata } from './src/onesignal.js'
 import NotificationPrompt from './NotificationPrompt.jsx'
-import { ascolaNotificheRealtime, sendPushNotification, registraDispositivoNotifiche, getDeviceId } from './pushNotificationService'
+import { ascolaNotificheRealtime, sendPushNotification } from './pushNotificationService'
 import GestioneDispositiviNotifiche from './GestioneDispositiviNotifiche.jsx'
 import { ToastNotification } from './ToastNotification.jsx'
 // import { getFirebaseToken, setupForegroundMessaging } from './firebaseMessaging'
@@ -125,9 +125,6 @@ const calcolaPuntiQualifica = (gara, pilotaId, classifica) => {
 }
 
 function App() {
-    // DEBUG: Bottone per forzare il popup OneSignal se non appare
-    const showDebugOneSignalButton = process.env.NODE_ENV !== 'production' || window.location.hostname.includes('localhost');
-
     // Inizializza OneSignal solo dopo la cancellazione di IndexedDB
     useEffect(() => {
       oneSignalReadyPromise.then(() => {
@@ -137,30 +134,6 @@ function App() {
       });
     }, []);
 
-    // Bottone per abilitare notifiche dopo login
-    async function abilitaNotifichePush() {
-      if (window.OneSignal && typeof window.OneSignal.showSlidedownPrompt === 'function') {
-        window.OneSignal.showSlidedownPrompt();
-        // Listener per accettazione OneSignal
-        window.OneSignal.on && window.OneSignal.on('subscriptionChange', async function(isSubscribed) {
-          if (isSubscribed) {
-            // Mostra prompt nativo solo dopo accettazione OneSignal
-            if ('Notification' in window && Notification.permission === 'default') {
-              try {
-                const perm = await Notification.requestPermission();
-                if (perm === 'granted' && user && user.username) {
-                  registraDispositivoNotifiche(user.username)
-                }
-              } catch (e) {
-                console.error('Errore richiesta permesso nativo:', e);
-              }
-            } else if (Notification.permission === 'granted' && user && user.username) {
-              registraDispositivoNotifiche(user.username)
-            }
-          }
-        });
-      }
-    }
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(false)
   const [mustChangePassword, setMustChangePassword] = useState(false)
@@ -193,7 +166,6 @@ function App() {
   const [mostraAvvisoArticoliCritici, setMostraAvvisoArticoliCritici] = useState(false)
   const [showVidaMenu, setShowVidaMenu] = useState(false) // NUOVO STATO PER MENU VIDA
   const [showEventiMobile, setShowEventiMobile] = useState(false) // NUOVO STATO PER MENU EVENTI MOBILE
-  const [showNotificationPrompt, setShowNotificationPrompt] = useState(false) // Stato per mostrare il prompt notifiche
   const [notificheUnsubscribe, setNotificheUnsubscribe] = useState(null) // Funzione per stoppare l'ascolto notifiche
   const [campionati, setCampionati] = useState([]) // Stato per i campionati F1
   const notificheRefreshInFlightRef = useRef(false)
@@ -403,98 +375,8 @@ function App() {
       // Caricamento iniziale
       refreshNotificheHome(user.username, { force: true })
       verificaAvvisoArticoliCritici()
-      // Registra dispositivo e player_id OneSignal su push_devices
-      // Forza la registrazione del dispositivo mobile e player_id OneSignal subito dopo login
-
-      // --- REGISTRAZIONE PLAYER_ID ONESIGNAL CON POLLING ---
-      let playerIdPollingInterval = null;
-      let playerIdRegistrato = false;
-      const tryRegister = async () => {
-        // Attendi che OneSignal sia pronto (max 10s)
-        let ready = false;
-        for (let i = 0; i < 20; i++) {
-          if (window.OneSignal && (window.OneSignal.User || window.OneSignal.getUserId || window.OneSignal.getSubscriptionId)) {
-            ready = true;
-            break;
-          }
-          await new Promise(res => setTimeout(res, 500));
-        }
-        if (!ready) {
-          //alert('❌ OneSignal non inizializzato dopo il login!');
-          return;
-        }
-        // Recupera playerId OneSignal
-        let playerId = null;
-        try {
-          if (window.OneSignal && window.OneSignal.User && window.OneSignal.User.PushSubscription) {
-            playerId = await window.OneSignal.User.PushSubscription.id;
-          }
-          if (!playerId && window.OneSignal && window.OneSignal.User && window.OneSignal.User.onesignalId) {
-            playerId = await window.OneSignal.User.onesignalId;
-          }
-          if (!playerId && window.OneSignal && typeof window.OneSignal.getSubscriptionId === 'function') {
-            playerId = await window.OneSignal.getSubscriptionId();
-          }
-          if (!playerId && window.OneSignal && typeof window.OneSignal.getUserId === 'function') {
-            playerId = await window.OneSignal.getUserId();
-          }
-          if (!playerId && window.OneSignal && typeof window.OneSignal.getSubscription === 'function') {
-            const subscription = await window.OneSignal.getSubscription();
-            playerId = subscription?.id || null;
-          }
-        } catch (e) {
-          // Silenzia errori qui
-        }
-        const deviceId = getDeviceId();
-        // Controlla su Supabase se esiste già la riga
-        if (playerId) {
-          let existing = null;
-          let checkError = null;
-          try {
-            const res = await supabase
-              .from('push_devices')
-              .select('id')
-              .eq('username', user.username)
-              .eq('device_id', deviceId)
-              .eq('player_id', playerId)
-              .limit(1);
-            existing = res.data;
-            checkError = res.error;
-          } catch (err) {
-            checkError = err;
-          }
-          if (checkError) {
-            console.warn('[DEBUG LOGIN] Errore query push_devices:', checkError, { username: user.username, deviceId, playerId });
-            // Se errore 400, non tentare la registrazione
-            if (checkError.status === 400) {
-              playerIdRegistrato = true;
-              clearInterval(playerIdPollingInterval);
-              return;
-            }
-          }
-          if (existing && existing.length > 0) {
-            // Già registrato, non fare nulla
-            playerIdRegistrato = true;
-            clearInterval(playerIdPollingInterval);
-            return;
-          }
-        }
-        // Se non esiste, procedi con la registrazione
-        const esito = await registraDispositivoNotifiche(user.username);
-        if (esito) {
-          playerIdRegistrato = true;
-          clearInterval(playerIdPollingInterval);
-          //console.log('✅ [POLLING] player_id OneSignal registrato con successo!');
-        } else {
-          //console.log('⏳ [POLLING] player_id OneSignal non ancora disponibile, riprovo...');
-        }
-      };
-      // Primo tentativo subito
-      tryRegister();
-      // Polling ogni 30 secondi finché non registrato
-      playerIdPollingInterval = setInterval(() => {
-        if (!playerIdRegistrato) tryRegister();
-      }, 30000);
+      // Salva il dispositivo quando l'iscrizione push e' attiva
+      const fermaIscrizione = ascoltaIscrizione(user.username)
 
       // Polling notifiche ogni 30 secondi (come prima)
       const interval = setInterval(() => {
@@ -550,6 +432,7 @@ function App() {
       
       return () => {
         clearInterval(interval)
+        fermaIscrizione()
         supabase.removeChannel(channelDisponibilita)
         supabase.removeChannel(channelArticoli)
         window.removeEventListener('notificheAggiornate', handleNotificheAggiornate)
@@ -610,28 +493,11 @@ function App() {
     // Inizializza OneSignal con polling intelligente
     // Rimosso: la registrazione OneSignal viene gestita solo all'avvio
     
-    // Inizializza notifiche native
-    console.log('[DEBUG LOGIN] Inizializzando notifiche native per iOS/Android...')
-    const { initializeNativeNotifications, setupNotificationMessageListener } = await import('./nativeNotificationHandler')
-    await initializeNativeNotifications(username)
+    const { setupNotificationMessageListener } = await import('./nativeNotificationHandler')
     setupNotificationMessageListener((event) => {
       console.log('[DEBUG LOGIN] Notifica cliccata - Navigazione:', event.url)
     })
-    
-    const deviceId = getDeviceId()
-    console.log('[DEBUG LOGIN] DeviceId:', deviceId)
-    const { data: dispositivo } = await supabase
-      .from('push_devices')
-      .select('device_id')
-      .eq('username', username)
-      .eq('device_id', deviceId)
-      .limit(1)
-    console.log('[DEBUG LOGIN] Query push_devices:', dispositivo)
-    
-    if (!dispositivo || dispositivo.length === 0) {
-      setShowNotificationPrompt(true)
-      console.log('[DEBUG LOGIN] Prompt notifiche push mostrato')
-    }
+
     setLoading(false)
     console.log('[DEBUG LOGIN] Fine handleLogin')
   } catch (err) {
@@ -805,22 +671,6 @@ function App() {
     <>
       {/* Bottone visibile solo dopo login e se non già granted */}
       {/* Bottone abilitazione notifiche push rimosso su richiesta */}
-      {showDebugOneSignalButton && isMobile && (typeof Notification === 'undefined' || Notification.permission === 'default') && (
-          <button
-            className="btn-login btn-green"
-          onClick={async () => {
-            if (window.OneSignal && typeof window.OneSignal.showSlidedownPrompt === 'function') {
-              window.OneSignal.showSlidedownPrompt();
-              alert('Richiesta popup OneSignal forzata!');
-            } else {
-              alert('OneSignal non è pronto o il metodo non è disponibile.');
-            }
-          }}
-        >
-          <img src="/icona_notifiche.png" alt="notifiche" style={{height:'54px',width:'54px',objectFit:'contain',marginRight:'12px'}} />
-          <span style={{whiteSpace: 'nowrap', fontWeight: 'bold'}}>Attiva notifiche push</span>
-        </button>
-      )}
       <HomeView
         user={user}
         isMobile={isMobile}
@@ -841,8 +691,7 @@ function App() {
         onOpenNuovaSchermata={() => setShowNuovaSchermata(true)}
       />
       {/* Floating button per attivare notifiche ora gestito in Home.jsx, non qui */}
-      {/* Disabilitato: NotificationPrompt non più necessario, si usa solo OneSignal */}
-      {/* {showNotificationPrompt && <NotificationPrompt username={user.username} onClose={() => setShowNotificationPrompt(false)} />} */}
+      <NotificationPrompt />
       {toastNotification && <ToastNotification notification={toastNotification} onClose={() => setToastNotification(null)} />}
       {/* End disabled notification */}
     </>
@@ -891,6 +740,17 @@ function App() {
                 <div className="profile-sheet-role">{user.ruolo}</div>
               </div>
             </div>
+
+            {(typeof Notification === 'undefined' || Notification.permission !== 'granted') && (
+              <button className="profile-sheet-item" onClick={() => {
+                setShowProfileSheet(false)
+                if (isIOS() && !isInstallata()) alert('Aggiungi prima l\u2019app alla schermata Home e aprila dalla nuova icona.')
+                else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') alert('Le notifiche sono bloccate: riattivale dalle impostazioni del telefono o del browser.')
+                else chiediPermesso()
+              }}>
+                Attiva notifiche
+              </button>
+            )}
 
             <button className="profile-sheet-item danger" onClick={() => { setShowProfileSheet(false); handleLogout() }}>
               <svg viewBox="0 0 24 24" fill="currentColor">
