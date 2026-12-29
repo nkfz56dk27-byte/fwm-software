@@ -52,34 +52,41 @@ export default function InterruttoreNotifiche({ username, className }) {
     )
   }
 
-  const azione = { flex: 1, padding: '10px 12px', border: 'none', borderRadius: 100, fontSize: 13, fontWeight: 700, cursor: 'pointer' }
+  const azione = { flex: 1, padding: '10px 12px', border: 'none', borderRadius: 100, fontSize: 13, fontWeight: 700, cursor: 'pointer', color: '#fff' }
+  const molla = 'cubic-bezier(0.34, 1.4, 0.64, 1)' // leggero rimbalzo
 
+  // Un unico elemento che da pallino si allarga fino a diventare il pannello
   return (
-    <div ref={riquadro} style={{ position: 'relative' }}>
-      <button type="button" className="btn-header" onClick={() => setAperto(!aperto)} aria-expanded={aperto}
-        aria-label="Notifiche" title="Notifiche"
-        style={{ width: 40, height: 40, padding: 0, justifyContent: 'center', fontSize: 17 }}>
-        {accese ? '\ud83d\udd14' : '\ud83d\udd15'}
-      </button>
-      {aperto && (
-        <div style={{ position: 'absolute', top: 'calc(100% + 10px)', right: 0, width: 260, padding: 16, zIndex: 1000, textAlign: 'center',
-          background: 'rgba(255,255,255,0.96)', color: '#1c1c1e', borderRadius: 20, boxShadow: '0 8px 32px rgba(0,0,0,0.25)' }}>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>
-            {accese ? 'Notifiche attive' : 'Notifiche non attive'}
+    <div ref={riquadro} style={{ position: 'relative', width: 40, height: 40, flexShrink: 0 }}>
+      <div style={{
+        position: 'absolute', top: 0, right: 0, overflow: 'hidden', zIndex: 1000,
+        width: aperto ? 300 : 40, height: aperto ? 140 : 40, borderRadius: aperto ? 32 : 20,
+        background: aperto ? '#000' : 'rgba(0,0,0,0.55)', color: '#fff',
+        boxShadow: aperto ? '0 14px 40px rgba(0,0,0,0.45)' : '0 4px 14px rgba(0,0,0,0.35)',
+        transition: `width .45s ${molla}, height .45s ${molla}, border-radius .45s ease, background .25s, box-shadow .25s`,
+      }}>
+        <button type="button" onClick={() => setAperto(!aperto)} aria-expanded={aperto} aria-label="Notifiche" title="Notifiche"
+          style={{ position: 'absolute', top: aperto ? 14 : 0, right: aperto ? 14 : 0, width: 40, height: 40, padding: 0, border: 'none', borderRadius: '50%', zIndex: 2,
+            background: aperto ? 'rgba(255,255,255,0.14)' : 'transparent', fontSize: 17, cursor: 'pointer', transition: 'top .3s, right .3s, background .3s' }}>
+          {accese ? '\ud83d\udd14' : '\ud83d\udd15'}
+        </button>
+        <div style={{ width: 300, height: 140, boxSizing: 'border-box', padding: 16, position: 'absolute', top: 0, right: 0, textAlign: 'left',
+          opacity: aperto ? 1 : 0, visibility: aperto ? 'visible' : 'hidden', pointerEvents: aperto ? 'auto' : 'none',
+          transition: aperto ? 'opacity .25s .15s, visibility 0s' : 'opacity .1s, visibility 0s .1s' }}>
+          <div style={{ paddingRight: 48, minHeight: 58 }}>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>{accese ? 'Notifiche attive' : 'Notifiche non attive'}</div>
+            <div style={{ fontSize: 12, color: '#aaa', marginTop: 4 }}>
+              {accese ? 'Vuoi disattivarle su questo dispositivo?' : 'Vuoi attivarle su questo dispositivo?'}
+            </div>
           </div>
-          <div style={{ fontSize: 13, color: '#666', marginBottom: 14 }}>
-            {accese ? 'Vuoi disattivarle su questo dispositivo?' : 'Vuoi attivarle su questo dispositivo?'}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" onClick={() => setAperto(false)} style={{ ...azione, background: 'rgba(120,120,128,0.16)', color: '#1c1c1e' }}>
-              Annulla
-            </button>
-            <button type="button" onClick={() => { setAperto(false); tocca() }} style={{ ...azione, background: accese ? '#FF3B30' : '#0A84FF', color: '#fff' }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, position: 'relative', zIndex: 1 }}>
+            <button type="button" onClick={() => setAperto(false)} style={{ ...azione, background: 'rgba(255,255,255,0.16)' }}>Annulla</button>
+            <button type="button" onClick={() => { setAperto(false); tocca() }} style={{ ...azione, background: accese ? '#FF3B30' : '#0A84FF' }}>
               {accese ? 'Disattiva' : 'Attiva'}
             </button>
           </div>
         </div>
-      )}
+      </div>
     </div>
   )
 }
