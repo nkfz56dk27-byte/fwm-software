@@ -77,7 +77,8 @@ import ProssimoEvento from './ProssimoEvento.jsx'
 import EventiMobileMenu from './EventiMobileMenu.jsx'
 import GuidaFunzioni from './GuidaFunzioni.jsx'
 import OrdinaTabellaClassifica from './OrdinaTabellaClassifica.jsx'
-import { initializeOneSignal, ascoltaIscrizione, chiediPermesso, isIOS, isInstallata } from './src/onesignal.js'
+import { initializeOneSignal, ascoltaIscrizione } from './src/onesignal.js'
+import InterruttoreNotifiche from './InterruttoreNotifiche.jsx'
 import NotificationPrompt from './NotificationPrompt.jsx'
 import { ascolaNotificheRealtime, sendPushNotification } from './pushNotificationService'
 import GestioneDispositiviNotifiche from './GestioneDispositiviNotifiche.jsx'
@@ -741,16 +742,7 @@ function App() {
               </div>
             </div>
 
-            {(typeof Notification === 'undefined' || Notification.permission !== 'granted') && (
-              <button className="profile-sheet-item" onClick={() => {
-                setShowProfileSheet(false)
-                if (isIOS() && !isInstallata()) alert('Aggiungi prima l\u2019app alla schermata Home e aprila dalla nuova icona.')
-                else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') alert('Le notifiche sono bloccate: riattivale dalle impostazioni del telefono o del browser.')
-                else chiediPermesso()
-              }}>
-                Attiva notifiche
-              </button>
-            )}
+            <InterruttoreNotifiche username={user.username} className="profile-sheet-item" />
 
             <button className="profile-sheet-item danger" onClick={() => { setShowProfileSheet(false); handleLogout() }}>
               <svg viewBox="0 0 24 24" fill="currentColor">
@@ -4704,6 +4696,7 @@ function HomeView({ user, isMobile, onLogout, onOpenGestione, onOpenClassificheM
           )}
         </div>
         <div className="header-right">
+          {!isMobile && <InterruttoreNotifiche username={user.username} className="btn-header" />}
           <button className="btn-header" onClick={onLogout}>
             {user.nome_completo}
             <svg className="icon" viewBox="0 0 24 24" fill="currentColor">
@@ -5094,7 +5087,21 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
 
   useEffect(() => { caricaUtenti() }, [])
 
+  const soloAdmin = currentUser?.ruolo === 'admin'
+  const [conNotifiche, setConNotifiche] = useState(null) // Set di username con notifiche attive
+
+  const eliminaUtente = async (utente) => {
+    if (utente.id === currentUser?.id) { alert('Non puoi eliminare il tuo account.'); return }
+    if (!confirm(`Eliminare definitivamente ${utente.nome_completo} (@${utente.username})? Verranno cancellati anche i dati collegati. L'operazione non si può annullare.`)) return
+    const { error } = await supabase.from('utenti').delete().eq('id', utente.id)
+    if (error) { alert('Eliminazione non riuscita: ' + error.message); return }
+    await supabase.from('push_devices').delete().eq('username', utente.username)
+    caricaUtenti()
+  }
+
   const caricaUtenti = async () => {
+    supabase.from('push_devices').select('username').eq('attivo', true).not('player_id', 'is', null)
+      .then(({ data, error }) => { if (!error) setConNotifiche(new Set(data.map(d => d.username))) })
     try {
       const { data, error } = await supabase.from('utenti').select('*').order('username')
       if (!error && data) setUtenti(data)
@@ -5290,6 +5297,13 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
                   <div>
                     <div className="utente-nome">{utente.nome_completo}</div>
                     <div className="utente-username">@{utente.username}</div>
+                    {soloAdmin && conNotifiche && (
+                      <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 10px', borderRadius: 100, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
+                        background: conNotifiche.has(utente.username) ? 'rgba(48,209,88,0.16)' : 'rgba(120,120,128,0.16)',
+                        color: conNotifiche.has(utente.username) ? '#1b7f37' : '#666' }}>
+                        {conNotifiche.has(utente.username) ? '🔔 Notifiche attive' : '🔕 Notifiche non attive'}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="utente-ruolo">{utente.ruolo === 'admin' ? '🔑 Admin' : '✏️ Redattore'}</div>
@@ -5339,6 +5353,12 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
                   <span className="sheet-list-label">Permessi speciali</span>
                   <svg className="sheet-list-chevron" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 6l6 6-6 6"/></svg>
                 </button>
+                {soloAdmin && azioniUtente.id !== currentUser.id && (
+                  <button className="sheet-list-item" onClick={() => { eliminaUtente(azioniUtente); setAzioniUtente(null) }}>
+                    <span className="sheet-list-icon" style={{ background: 'rgba(255,69,58,0.14)', color: '#FF453A' }}>🗑️</span>
+                    <span className="sheet-list-label" style={{ color: '#FF453A' }}>Elimina utente</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

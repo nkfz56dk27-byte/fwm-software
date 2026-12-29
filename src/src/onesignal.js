@@ -56,7 +56,9 @@ export function ascoltaIscrizione(username) {
 
   const salva = async (OneSignal) => {
     const sub = OneSignal.User.PushSubscription
-    if (!attivo || !sub.id || !sub.optedIn) return
+    if (!attivo) return
+    if (!sub.optedIn) { await segnaSpente(username); return }
+    if (!sub.id) return
     const { error } = await supabase.from('push_devices').upsert({
       username,
       device_id: getDeviceId(),
@@ -79,4 +81,18 @@ export function ascoltaIscrizione(username) {
   })
 
   return () => { attivo = false; rimuovi() }
+}
+
+const segnaSpente = (username) =>
+  supabase.from('push_devices').update({ attivo: false }).eq('username', username).eq('device_id', getDeviceId())
+
+// Accende o spegne le notifiche su questo dispositivo. Va chiamata da un tocco dell'utente.
+export async function impostaNotifiche(accese, username) {
+  if (!sdk) return
+  if (accese) {
+    await sdk.User.PushSubscription.optIn()
+  } else {
+    await sdk.User.PushSubscription.optOut()
+    await segnaSpente(username)
+  }
 }
