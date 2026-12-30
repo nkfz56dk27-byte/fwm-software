@@ -44,15 +44,34 @@ export default function InterruttoreNotifiche({ username, className }) {
     await impostaNotifiche(!accese, username)
   }
 
+  const azione = { flex: 1, padding: '10px 12px', border: 'none', borderRadius: 100, fontSize: 13, fontWeight: 700, cursor: 'pointer', color: '#fff' }
+
   if (!pallino) {
     return (
-      <button type="button" className={className} onClick={tocca}>
-        {accese ? '\ud83d\udd14 Notifiche attive \u00b7 Disattiva' : '\ud83d\udd15 Attiva notifiche'}
-      </button>
+      <div ref={riquadro}>
+        <button type="button" className={className} aria-expanded={aperto}
+          onClick={() => (daInstallare ? tocca() : setAperto(!aperto))}
+          style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <span>{accese ? '\ud83d\udd14' : '\ud83d\udd15'} Notifiche</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: accese ? '#1b7f37' : '#888' }}>{accese ? 'Attivate' : 'Disattivate'} \u203a</span>
+        </button>
+        {aperto && (
+          <div style={{ margin: '8px 0', padding: 14, borderRadius: 18, background: 'rgba(120,120,128,0.12)', textAlign: 'center' }}>
+            <div style={{ fontSize: 14, marginBottom: 12 }}>
+              {accese ? 'Vuoi disattivare le notifiche su questo telefono?' : 'Vuoi attivare le notifiche su questo telefono?'}
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={() => setAperto(false)} style={{ ...azione, minHeight: 44, background: '#8e8e93' }}>Annulla</button>
+              <button type="button" onClick={() => { setAperto(false); tocca() }} style={{ ...azione, minHeight: 44, background: accese ? '#FF3B30' : '#0A84FF' }}>
+                {accese ? 'Disattiva' : 'Attiva'}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     )
   }
 
-  const azione = { flex: 1, padding: '10px 12px', border: 'none', borderRadius: 100, fontSize: 13, fontWeight: 700, cursor: 'pointer', color: '#fff' }
   const molla = 'cubic-bezier(0.34, 1.4, 0.64, 1)' // leggero rimbalzo
 
   // Un unico elemento che da pallino si allarga fino a diventare il pannello
@@ -74,7 +93,7 @@ export default function InterruttoreNotifiche({ username, className }) {
           opacity: aperto ? 1 : 0, visibility: aperto ? 'visible' : 'hidden', pointerEvents: aperto ? 'auto' : 'none',
           transition: aperto ? 'opacity .25s .15s, visibility 0s' : 'opacity .1s, visibility 0s .1s' }}>
           <div style={{ paddingRight: 48, minHeight: 58 }}>
-            <div style={{ fontSize: 15, fontWeight: 700 }}>{accese ? 'Notifiche attive' : 'Notifiche non attive'}</div>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>{accese ? 'Notifiche attivate' : 'Notifiche disattivate'}</div>
             <div style={{ fontSize: 12, color: '#aaa', marginTop: 4 }}>
               {accese ? 'Vuoi disattivarle su questo dispositivo?' : 'Vuoi attivarle su questo dispositivo?'}
             </div>
