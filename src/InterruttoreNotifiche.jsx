@@ -53,11 +53,11 @@ export default function InterruttoreNotifiche({ username, className }) {
           onClick={() => (daInstallare ? tocca() : setAperto(!aperto))}
           style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <span>{accese ? '\ud83d\udd14' : '\ud83d\udd15'} Notifiche</span>
-          <span style={{ fontSize: 14, fontWeight: 600, color: accese ? '#1b7f37' : '#888' }}>{accese ? 'Attivate' : 'Disattivate'} \u203a</span>
+          <span style={{ fontSize: 14, fontWeight: 600, color: accese ? '#30D158' : '#aeaeb2' }}>{accese ? 'Attivate' : 'Disattivate'} ›</span>
         </button>
         {aperto && (
           <div style={{ margin: '8px 0', padding: 14, borderRadius: 18, background: 'rgba(120,120,128,0.12)', textAlign: 'center' }}>
-            <div style={{ fontSize: 14, marginBottom: 12 }}>
+            <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12, color: '#fff' }}>
               {accese ? 'Vuoi disattivare le notifiche su questo telefono?' : 'Vuoi attivare le notifiche su questo telefono?'}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
