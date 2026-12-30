@@ -5355,7 +5355,10 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
                 </button>
                 {soloAdmin && azioniUtente.id !== currentUser.id && (
                   <button className="sheet-list-item" onClick={() => { eliminaUtente(azioniUtente); setAzioniUtente(null) }}>
-                    <span className="sheet-list-icon" style={{ background: 'rgba(255,69,58,0.14)', color: '#FF453A' }}>🗑️</span>
+                    <span className="sheet-list-icon" style={{ background: 'rgba(255,69,58,0.14)', color: '#FF453A' }}>
+                      <span aria-hidden="true" style={{ display: 'block', width: 17, height: 17, backgroundColor: 'currentColor',
+                        mask: `url("${CestinoSVG}") center / contain no-repeat`, WebkitMask: `url("${CestinoSVG}") center / contain no-repeat` }} />
+                    </span>
                     <span className="sheet-list-label" style={{ color: '#FF453A' }}>Elimina utente</span>
                   </button>
                 )}
