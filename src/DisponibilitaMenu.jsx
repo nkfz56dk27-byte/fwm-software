@@ -1,5 +1,6 @@
 import React from 'react'
-import DisponibilitàSVG from './assets/disponibilità.svg'
+import dispWeekendSVG from './assets/disp-weekend.svg'
+import dispGeneraleSVG from './assets/disp-generale.svg'
 
 // Sottomenu "Disponibilità": schermata a sé, stesso schema di
 // ClassificheMainMenuView (sfondo FWM, tasto Indietro, card della Home).
@@ -49,9 +50,9 @@ export default function DisponibilitaMenu({ isMobile, notificheNonLette = 0, onB
           {badge}
           <div className="card-icon-wrapper">
             <img
-              src={DisponibilitàSVG}
+              src={dispWeekendSVG}
               alt="Disponibilità Weekend"
-              style={{ width: '70px', height: '60px', filter: 'brightness(0) invert(1)' }}
+              style={{ width: '52px', height: '52px', filter: 'brightness(0) invert(1)' }}
             />
           </div>
           <h3 className="card-title">WEEKEND</h3>
@@ -65,9 +66,9 @@ export default function DisponibilitaMenu({ isMobile, notificheNonLette = 0, onB
         >
           <div className="card-icon-wrapper">
             <img
-              src={DisponibilitàSVG}
+              src={dispGeneraleSVG}
               alt="Disponibilità Generale"
-              style={{ width: '70px', height: '60px', filter: 'brightness(0) invert(1)' }}
+              style={{ width: '52px', height: '52px', filter: 'brightness(0) invert(1)' }}
             />
           </div>
           <h3 className="card-title">GENERALE</h3>

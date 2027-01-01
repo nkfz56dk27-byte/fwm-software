@@ -79,6 +79,10 @@ import GuidaFunzioni from './GuidaFunzioni.jsx'
 import OrdinaTabellaClassifica from './OrdinaTabellaClassifica.jsx'
 import { initializeOneSignal, ascoltaIscrizione } from './src/onesignal.js'
 import InterruttoreNotifiche from './InterruttoreNotifiche.jsx'
+import campanellaOn from './assets/campanella-on.svg'
+import campanellaOff from './assets/campanella-off.svg'
+import permessiSVG from './assets/permessi.svg'
+import resetPasswordSVG from './assets/reset-password.svg'
 import NotificationPrompt from './NotificationPrompt.jsx'
 import { ascolaNotificheRealtime, sendPushNotification } from './pushNotificationService'
 import GestioneDispositiviNotifiche from './GestioneDispositiviNotifiche.jsx'
@@ -5301,7 +5305,8 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
                       <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 10px', borderRadius: 100, fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
                         background: conNotifiche.has(utente.username) ? 'rgba(48,209,88,0.16)' : 'rgba(120,120,128,0.16)',
                         color: conNotifiche.has(utente.username) ? '#1b7f37' : '#666' }}>
-                        {conNotifiche.has(utente.username) ? '🔔 Notifiche attive' : '🔕 Notifiche non attive'}
+                        <img src={conNotifiche.has(utente.username) ? campanellaOn : campanellaOff} alt="" width="14" height="14" style={{ display: 'inline-block', verticalAlign: 'middle' }} />{' '}
+                        {conNotifiche.has(utente.username) ? 'Notifiche attivate' : 'Notifiche disattivate'}
                       </span>
                     )}
                   </div>
@@ -5341,14 +5346,16 @@ function GestioneUtentiView({ onClose, onOpenDispositiviNotifiche, currentUser, 
                 </button>
                 <button className="sheet-list-item" onClick={() => { resetPassword(azioniUtente); setAzioniUtente(null) }}>
                   <span className="sheet-list-icon" style={{ background: 'rgba(255,159,10,0.14)', color: 'var(--glass-accent-orange, #FF9F0A)' }}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6z"/></svg>
+                    <span aria-hidden="true" style={{ display: 'block', width: 22, height: 22, backgroundColor: 'currentColor',
+                      mask: `url("${resetPasswordSVG}") center / contain no-repeat`, WebkitMask: `url("${resetPasswordSVG}") center / contain no-repeat` }} />
                   </span>
                   <span className="sheet-list-label">Reset password</span>
                   <svg className="sheet-list-chevron" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 6l6 6-6 6"/></svg>
                 </button>
                 <button className="sheet-list-item" onClick={() => { setPermessiUtente(azioniUtente); setAzioniUtente(null) }}>
                   <span className="sheet-list-icon" style={{ background: 'rgba(191,90,242,0.14)', color: 'var(--glass-accent-purple, #BF5AF2)' }}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17a2 2 0 100-4 2 2 0 000 4zm6-9h-1V6a5 5 0 00-10 0v2H6a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V10a2 2 0 00-2-2zM9 6a3 3 0 016 0v2H9z"/></svg>
+                    <span aria-hidden="true" style={{ display: 'block', width: 22, height: 22, backgroundColor: 'currentColor',
+                      mask: `url("${permessiSVG}") center / contain no-repeat`, WebkitMask: `url("${permessiSVG}") center / contain no-repeat` }} />
                   </span>
                   <span className="sheet-list-label">Permessi speciali</span>
                   <svg className="sheet-list-chevron" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M9 6l6 6-6 6"/></svg>
