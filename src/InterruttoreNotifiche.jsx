@@ -55,6 +55,7 @@ export default function InterruttoreNotifiche({ username, className }) {
           onClick={() => (daInstallare ? tocca() : setAperto(!aperto))}
           style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <span><img src={accese ? campanellaOn : campanellaOff} alt="" width="24" height="24" style={{ display: 'inline-block', verticalAlign: 'middle' }} /> Notifiche</span>
+          style={{ display: 'inline-block', verticalAlign: 'middle', filter: 'brightness(0) invert(1)' }}
           <span style={{ fontSize: 14, fontWeight: 600, color: accese ? '#30D158' : '#aeaeb2' }}>{accese ? 'Attivate' : 'Disattivate'} ›</span>
         </button>
         {aperto && (
@@ -89,6 +90,7 @@ export default function InterruttoreNotifiche({ username, className }) {
         <button type="button" onClick={() => setAperto(!aperto)} aria-expanded={aperto} aria-label="Notifiche" title="Notifiche"
           style={{ position: 'absolute', top: aperto ? 14 : 0, right: aperto ? 14 : 0, width: 40, height: 40, padding: 0, border: 'none', borderRadius: '50%', zIndex: 2,
             background: aperto ? 'rgba(255,255,255,0.14)' : 'transparent', fontSize: 17, cursor: 'pointer', transition: 'top .3s, right .3s, background .3s' }}>
+          style={{ display: 'inline-block', verticalAlign: 'middle', filter: 'brightness(0) invert(1)' }}
           <img src={accese ? campanellaOn : campanellaOff} alt="" width="26" height="26" style={{ display: 'inline-block', verticalAlign: 'middle' }} />
         </button>
         <div style={{ width: 300, height: 140, boxSizing: 'border-box', padding: 16, position: 'absolute', top: 0, right: 0, textAlign: 'left',
